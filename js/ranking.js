@@ -13,7 +13,7 @@
  *       총점 = 총핀 + 핸디×게임수 + 조 보너스 + 가감
  *       scoresIncludeHandicap[종목] = true 이면 입력 점수에 게임당 핸디가 이미 포함된 것으로 보고
  *       (볼링장 시스템이 핸디를 미리 적용해 출력하는 경우) 핸디를 다시 더하지 않고, 총핀 = 입력값 − 핸디.
- * 동점: 총점 → 총핀(비핸디) → 하이게임 → 로우게임 → 연장자(생년 빠른 순)
+ * 동점: 총점 → 총핀(비핸디) → 편차(하이−로우, 작은 쪽 우선) → 연장자(생년 빠른 순)
  *
  * 지역 종합 포인트 (기본 배점)
  *  - 개인전 남자 상위 5명: 5·4·3·2·1 / 개인전 여자 상위 3명: 3·2·1
@@ -43,7 +43,7 @@
     games: { individual: 3, scotch: 2, baker: 2, team5: 1 },
     scoresIncludeHandicap: { individual: false, scotch: false, baker: false }, // 입력 점수에 게임당 핸디 포함 여부
     groups: [{ id: 'A', name: '1조', day: 1, time: '', bonus: 10 }, { id: 'B', name: '2조', day: 1, time: '', bonus: 0 }, { id: 'C', name: '3조', day: 2, time: '', bonus: 0 }],
-    rulesNote: '개인전: 1인 3게임 총점, 매 게임 우측 4테이블 이동. 남자 1~5위, 여자 1~5위 시상.\n동점: 비핸디 → 하이/로우 → 연장자 순.\n1조(일요일 첫 경기) 총점 +10점 (1회).\n핸디(개인전, 매 게임 적용): 여성 15, 시니어(만 60세 이상) 연도별 1~5점, 최고 20점. 장애인 4급 이상 7점(사전 통보).\n스카치: 팀당 2게임, 남녀 2인(여자 초구), 여자 회원 없는 클럽 제외. 장애인 +3/게임. 1~3위 시상.\n베이커: 팀당 2게임, 여자 1명 +3, 여자 2명 이상 +5, 장애인 +3 (게임당). 1~3위 시상.\n감점: 클럽티 미착용 -10/게임, 복장 불이행 -5/게임. 프로: 개인전 총점 -21, 스카치·베이커 -3/게임.',
+    rulesNote: '개인전: 1인 3게임 총점, 매 게임 우측 4테이블 이동. 남자 1~5위, 여자 1~5위 시상.\n동점: 비핸디 → 하이·로우 편차 적은 순 → 연장자 순.\n1조(일요일 첫 경기) 총점 +10점 (1회).\n핸디(개인전, 매 게임 적용): 여성 15, 시니어(만 60세 이상) 연도별 1~5점, 최고 20점. 장애인 4급 이상 7점(사전 통보).\n스카치: 팀당 2게임, 남녀 2인(여자 초구), 여자 회원 없는 클럽 제외. 장애인 +3/게임. 1~3위 시상.\n베이커: 팀당 2게임, 여자 1명 +3, 여자 2명 이상 +5, 장애인 +3 (게임당). 1~3위 시상.\n감점: 클럽티 미착용 -10/게임, 복장 불이행 -5/게임. 프로: 개인전 총점 -21, 스카치·베이커 -3/게임.',
     perTable: 4,                 // 테이블(좌우 2레인)당 인원
     repCount: 3,
     points: { individualM: [5, 4, 3, 2, 1], individualF: [3, 2, 1], reps: [3, 2, 1], scotch: [3, 2, 1], baker: [3, 2, 1] }
@@ -104,7 +104,7 @@
     const off = included ? num(hcp) : 0;
     const sc = played.map(g => g - off);
     const scratch = sc.reduce((s, g) => s + g, 0);
-    return { games: arr, gamesPlayed: played.length, entered: played.reduce((s, g) => s + g, 0), scratch, high: sc.length ? Math.max(...sc) : 0, low: sc.length ? Math.min(...sc) : 0, lastGame: sc.length ? sc[sc.length - 1] : 0 };
+    return { games: arr, gamesPlayed: played.length, entered: played.reduce((s, g) => s + g, 0), scratch, high: sc.length ? Math.max(...sc) : 0, low: sc.length ? Math.min(...sc) : 0, spread: sc.length ? Math.max(...sc) - Math.min(...sc) : 0, lastGame: sc.length ? sc[sc.length - 1] : 0 };
   }
 
   // ===== 개인전 =====
@@ -130,8 +130,8 @@
     });
   }
 
-  // 총점 → 총핀(비핸디) → 하이게임 → 로우게임 → 연장자(생년 빠른 순, 미입력은 최후순)
-  const cmpIndividual = makeComparator([r => r.score, r => r.total, r => r.scratch, r => r.high, r => r.low, r => -(num(r.birthYear) || 9999)]);
+  // 총점 → 총핀(비핸디) → 편차(하이−로우, 작은 쪽 우선) → 연장자(생년 빠른 순, 미입력은 최후순)
+  const cmpIndividual = makeComparator([r => r.score, r => r.total, r => r.scratch, r => -r.spread, r => -(num(r.birthYear) || 9999)]);
 
   /** 개인전 순위. 게스트 지역 선수는 제외한다 (includeGuests=true 면 포함, 전체 기록 조회용) */
   function individualRanking(rows, filter, includeGuests) {

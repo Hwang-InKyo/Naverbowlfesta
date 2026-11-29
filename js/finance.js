@@ -92,7 +92,7 @@ const Finance = (() => {
     const outside = all.filter(r => r.group !== firstGroup).map(r => r.name);
     const rows = all.map(r => ({ ...r, poolScore: cfg.basis === 'scratch' ? r.scratch : r.total }));
     const played = rows.filter(r => r.gamesPlayed > 0); const waiting = rows.filter(r => !r.gamesPlayed);
-    Ranking.assignRanks(played, cmpBy([r => r.poolScore, r => r.scratch, r => r.high, r => r.low, r => -(num(r.birthYear) || 9999)]));
+    Ranking.assignRanks(played, cmpBy([r => r.poolScore, r => r.scratch, r => -r.spread, r => -(num(r.birthYear) || 9999)]));
     assignPrizes(played, cfg.prizes);
     return { rows: played.concat(waiting), outside, participants: all.length, firstGroup, prizeTotal: played.reduce((a, r) => a + (r.prize || 0), 0) };
   }

@@ -77,18 +77,18 @@ test('scores entered with handicap already included', () => {
   assert.equal(t2.total, 336 + 6); // scotch 는 미포함 설정 → 핸디 가산
 });
 
-test('tiebreak order: scratch → high → low → older', () => {
+test('tiebreak order: scratch → smaller high-low spread → older', () => {
   const mk = (id, handicap, games, birthYear) => ({ id, name: id, gender: 'M', handicap, games, birthYear });
   // 모두 총점 630
   const rows = R.playerRows([
     mk('a', 10, [200, 200, 200], 1980),   // scratch 600
-    mk('b', 0, [230, 200, 200], 1980),    // scratch 630, high 230
-    mk('c', 0, [220, 210, 200], 1980),    // scratch 630, high 220, low 200
-    mk('d', 0, [220, 205, 205], 1975),    // scratch 630, high 220, low 205, older
+    mk('b', 0, [230, 200, 200], 1980),    // scratch 630, spread 30
+    mk('c', 0, [220, 210, 200], 1980),    // scratch 630, spread 20
+    mk('d', 0, [220, 205, 205], 1975),    // scratch 630, spread 15, older
     mk('e', 0, [220, 205, 205], 1985)     // same as d, younger
   ], regions, settings);
   const r = R.individualRanking(rows);
-  assert.deepEqual(r.map(x => x.name), ['b', 'd', 'e', 'c', 'a']);
+  assert.deepEqual(r.map(x => x.name), ['d', 'e', 'c', 'b', 'a']);
   assert.deepEqual(r.map(x => x.rank), [1, 2, 3, 4, 5]);
 });
 
