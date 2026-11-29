@@ -130,13 +130,29 @@ test('region standings: points from every event with the official table', () => 
   assert.equal(by['서울'].team5, undefined);
 });
 
+test('region points: only the best player of each region scores, next region moves up', () => {
+  const ps = [
+    { id: 'a', name: 'A', regionId: 'r1', gender: 'M', games: [220] },
+    { id: 'b', name: 'B', regionId: 'r1', gender: 'M', games: [210] },   // 2위지만 서울 2번째 → 0점
+    { id: 'c', name: 'C', regionId: 'r2', gender: 'M', games: [200] },   // 3위 → 지역 기준 2위 4점
+    { id: 'd', name: 'D', regionId: 'r1', gender: 'M', games: [190] },
+    { id: 'e', name: 'E', regionId: 'r3', gender: 'M', games: [180] },   // 5위 → 지역 기준 3위 3점
+    { id: 'f', name: 'F', regionId: 'r2', gender: 'M', games: [] }       // 미출전 → 제외
+  ];
+  const res = R.regionStandings({ settings: { ...settings, games: { individual: 1 } }, regions, players: ps, teams: [] });
+  assert.deepEqual(res.male.map(r => [r.name, r.rank, r.ptsRank, r.pts]), [['A', 1, 1, 5], ['B', 2, 0, 0], ['C', 3, 2, 4], ['D', 4, 0, 0], ['E', 5, 3, 3], ['F', 6, 0, 0]]);
+  const by = Object.fromEntries(res.standings.map(r => [r.regionName, r]));
+  assert.equal(by['서울'].male, 5); assert.equal(by['부산'].male, 4); assert.equal(by['대구'].male, 3);
+});
+
 test('male points reach 5th place, female stop at 3rd', () => {
   const many = [];
   for (let i = 0; i < 6; i++) { many.push({ id: 'm' + i, name: 'M' + i, regionId: 'r' + ((i % 3) + 1), gender: 'M', games: [200 - i] }); many.push({ id: 'f' + i, name: 'F' + i, regionId: 'r' + ((i % 3) + 1), gender: 'F', games: [200 - i] }); }
   const res = R.regionStandings({ settings: { ...settings, games: { individual: 1 } }, regions, players: many, teams: [] });
   const by = Object.fromEntries(res.standings.map(r => [r.regionName, r]));
-  // 남자 1~6위 지역: r1 r2 r3 r1 r2 r3 → r1: 5+2, r2: 4+1, r3: 3+0 / 여자: r1: 3, r2: 2, r3: 1
-  assert.equal(by['서울'].male, 7); assert.equal(by['부산'].male, 5); assert.equal(by['대구'].male, 3);
+  // 남자 1~6위 지역: r1 r2 r3 r1 r2 r3 → 지역당 1명만: r1: 5, r2: 4, r3: 3 (4~6위는 같은 지역 2번째라 0) / 여자: r1: 3, r2: 2, r3: 1
+  assert.equal(by['서울'].male, 5); assert.equal(by['부산'].male, 4); assert.equal(by['대구'].male, 3);
+  assert.deepEqual(res.male.map(r => r.pts), [5, 4, 3, 0, 0, 0]);
   assert.equal(by['서울'].female, 3); assert.equal(by['부산'].female, 2); assert.equal(by['대구'].female, 1);
 });
 

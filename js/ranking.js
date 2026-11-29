@@ -17,6 +17,7 @@
  *
  * 지역 종합 포인트 (기본 배점)
  *  - 개인전 남자 상위 5명: 5·4·3·2·1 / 개인전 여자 상위 3명: 3·2·1
+ *    (지역당 최상위 1명만 포인트 대상. 같은 지역 2번째 이하 선수는 건너뛰고 다음 지역 선수가 그 자리를 받는다. 개인 시상은 순위 그대로)
  *  - 3인조: 지역 대표(repCount명) 개인전 점수 합계 → 지역 순위 3·2·1
  *  - 스카치 / 베이커 상위 3팀: 3·2·1
  */
@@ -192,14 +193,32 @@
     return rank <= table.length ? num(table[rank - 1]) : 0;
   }
 
+  /**
+   * 개인전 지역 포인트: 순위 순서대로 지역당 첫 선수(최상위 1명)만 포인트 대상.
+   * 같은 지역의 2번째 이하 선수는 건너뛰고, 다음 지역 선수가 그 포인트 순위를 받는다. 각 행에 pts(포인트)·ptsRank(포인트 순위)를 붙인다.
+   * 개인 시상 순위(rank)는 바뀌지 않는다.
+   */
+  function awardRegionPoints(ranked, table) {
+    const seen = new Set(); let n = 0, prev = null;
+    return ranked.map(r => {
+      const row = { ...r, pts: 0, ptsRank: 0 };
+      if (r.isGuest || !r.regionId || !r.gamesPlayed || seen.has(r.regionId)) return row;
+      seen.add(r.regionId);
+      row.ptsRank = prev && prev.rank === r.rank ? prev.ptsRank : n + 1;
+      n++; prev = row;
+      row.pts = pointsForRank(row.ptsRank, table);
+      return row;
+    });
+  }
+
   /** 지역 종합 집계 */
   function regionStandings(data) {
     const s = mergeSettings(data.settings);
     const regions = data.regions || [];
     const members = regions.filter(r => !r.guest);   // 게스트 지역은 지역 종합에서 제외
     const pRows = playerRows(data.players, regions, s);
-    const male = individualRanking(pRows, r => r.gender === 'M');
-    const female = individualRanking(pRows, r => r.gender === 'F');
+    const male = awardRegionPoints(individualRanking(pRows, r => r.gender === 'M'), s.points.individualM);
+    const female = awardRegionPoints(individualRanking(pRows, r => r.gender === 'F'), s.points.individualF);
     const scotch = teamRanking(teamRows(data.teams, 'scotch', pRows, regions, s));
     const baker = teamRanking(teamRows(data.teams, 'baker', pRows, regions, s));
     const reps = repRanking(pRows, regions, s);
@@ -210,8 +229,8 @@
       if (!pts || !acc.has(regionId)) return;
       const a = acc.get(regionId); a[field] += pts; a.total += pts; a.details.push({ field, pts, ...detail });
     };
-    male.forEach(r => add(r.regionId, 'male', pointsForRank(r.rank, s.points.individualM), { event: '개인전 남자', who: r.name, rank: r.rank }));
-    female.forEach(r => add(r.regionId, 'female', pointsForRank(r.rank, s.points.individualF), { event: '개인전 여자', who: r.name, rank: r.rank }));
+    male.forEach(r => add(r.regionId, 'male', r.pts, { event: '개인전 남자', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
+    female.forEach(r => add(r.regionId, 'female', r.pts, { event: '개인전 여자', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
     reps.forEach(r => add(r.regionId, 'reps', pointsForRank(r.rank, s.points.reps), { event: '3인조(지역 대표)', who: r.reps.map(x => x.name).join('·'), rank: r.rank }));
     scotch.forEach(r => add(r.regionId, 'scotch', pointsForRank(r.rank, s.points.scotch), { event: '스카치', who: r.name, rank: r.rank }));
     baker.forEach(r => add(r.regionId, 'baker', pointsForRank(r.rank, s.points.baker), { event: '베이커', who: r.name, rank: r.rank }));
@@ -240,5 +259,5 @@
   }
 
   return { EVENTS, REGION_NAMES, DEFAULT_SETTINGS, mergeSettings, groupBonus, playerHandicap, makeComparator, assignRanks, gameStats,
-    playerRows, individualRanking, teamRows, teamRanking, repRanking, pointsForRank, regionStandings, resultsOf, progress };
+    playerRows, individualRanking, teamRows, teamRanking, repRanking, pointsForRank, awardRegionPoints, regionStandings, resultsOf, progress };
 });
