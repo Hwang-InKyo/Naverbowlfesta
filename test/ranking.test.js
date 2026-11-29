@@ -145,6 +145,19 @@ test('region points: only the best player of each region scores, next region mov
   assert.equal(by['서울'].male, 5); assert.equal(by['부산'].male, 4); assert.equal(by['대구'].male, 3);
 });
 
+test('team points: only the best team of each region scores', () => {
+  const ts = [
+    { id: 'a', event: 'scotch', regionId: 'r1', members: [], games: [200, 200] },
+    { id: 'b', event: 'scotch', regionId: 'r1', members: [], games: [190, 190] },   // 2위지만 서울 2번째 → 0
+    { id: 'c', event: 'scotch', regionId: 'r2', members: [], games: [180, 180] },   // 3위 → 지역 기준 2위 2점
+    { id: 'd', event: 'scotch', regionId: 'r3', members: [], games: [170, 170] }    // 4위 → 지역 기준 3위 1점
+  ];
+  const res = R.regionStandings({ settings, regions, players: [], teams: ts });
+  assert.deepEqual(res.scotch.map(r => [r.rank, r.ptsRank, r.pts]), [[1, 1, 3], [2, 0, 0], [3, 2, 2], [4, 3, 1]]);
+  const by = Object.fromEntries(res.standings.map(r => [r.regionName, r]));
+  assert.equal(by['서울'].scotch, 3); assert.equal(by['부산'].scotch, 2); assert.equal(by['대구'].scotch, 1);
+});
+
 test('male points reach 5th place, female stop at 3rd', () => {
   const many = [];
   for (let i = 0; i < 6; i++) { many.push({ id: 'm' + i, name: 'M' + i, regionId: 'r' + ((i % 3) + 1), gender: 'M', games: [200 - i] }); many.push({ id: 'f' + i, name: 'F' + i, regionId: 'r' + ((i % 3) + 1), gender: 'F', games: [200 - i] }); }

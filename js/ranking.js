@@ -19,7 +19,7 @@
  *  - 개인전 남자 상위 5명: 5·4·3·2·1 / 개인전 여자 상위 3명: 3·2·1
  *    (지역당 최상위 1명만 포인트 대상. 같은 지역 2번째 이하 선수는 건너뛰고 다음 지역 선수가 그 자리를 받는다. 개인 시상은 순위 그대로)
  *  - 3인조: 지역 대표(repCount명) 개인전 점수 합계 → 지역 순위 3·2·1
- *  - 스카치 / 베이커 상위 3팀: 3·2·1
+ *  - 스카치 / 베이커 상위 3팀: 3·2·1 (역시 지역당 최상위 1팀만 포인트 대상)
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -194,8 +194,8 @@
   }
 
   /**
-   * 개인전 지역 포인트: 순위 순서대로 지역당 첫 선수(최상위 1명)만 포인트 대상.
-   * 같은 지역의 2번째 이하 선수는 건너뛰고, 다음 지역 선수가 그 포인트 순위를 받는다. 각 행에 pts(포인트)·ptsRank(포인트 순위)를 붙인다.
+   * 개인전·스카치·베이커 지역 포인트: 순위 순서대로 지역당 첫 선수/팀(최상위 1개)만 포인트 대상.
+   * 같은 지역의 2번째 이하 선수·팀은 건너뛰고, 다음 지역 선수가 그 포인트 순위를 받는다. 각 행에 pts(포인트)·ptsRank(포인트 순위)를 붙인다.
    * 개인 시상 순위(rank)는 바뀌지 않는다.
    */
   function awardRegionPoints(ranked, table) {
@@ -219,8 +219,8 @@
     const pRows = playerRows(data.players, regions, s);
     const male = awardRegionPoints(individualRanking(pRows, r => r.gender === 'M'), s.points.individualM);
     const female = awardRegionPoints(individualRanking(pRows, r => r.gender === 'F'), s.points.individualF);
-    const scotch = teamRanking(teamRows(data.teams, 'scotch', pRows, regions, s));
-    const baker = teamRanking(teamRows(data.teams, 'baker', pRows, regions, s));
+    const scotch = awardRegionPoints(teamRanking(teamRows(data.teams, 'scotch', pRows, regions, s)), s.points.scotch);
+    const baker = awardRegionPoints(teamRanking(teamRows(data.teams, 'baker', pRows, regions, s)), s.points.baker);
     const reps = repRanking(pRows, regions, s);
 
     const acc = new Map();
@@ -232,8 +232,8 @@
     male.forEach(r => add(r.regionId, 'male', r.pts, { event: '개인전 남자', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
     female.forEach(r => add(r.regionId, 'female', r.pts, { event: '개인전 여자', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
     reps.forEach(r => add(r.regionId, 'reps', pointsForRank(r.rank, s.points.reps), { event: '3인조(지역 대표)', who: r.reps.map(x => x.name).join('·'), rank: r.rank }));
-    scotch.forEach(r => add(r.regionId, 'scotch', pointsForRank(r.rank, s.points.scotch), { event: '스카치', who: r.name, rank: r.rank }));
-    baker.forEach(r => add(r.regionId, 'baker', pointsForRank(r.rank, s.points.baker), { event: '베이커', who: r.name, rank: r.rank }));
+    scotch.forEach(r => add(r.regionId, 'scotch', r.pts, { event: '스카치', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
+    baker.forEach(r => add(r.regionId, 'baker', r.pts, { event: '베이커', who: r.name, rank: r.rank, ptsRank: r.ptsRank }));
 
     const standings = assignRanks([...acc.values()], makeComparator([r => r.total, r => r.male + r.female, r => r.reps], r => r.regionName));
     return { settings: s, playerRows: pRows, male, female, scotch, baker, reps, standings, computedAt: new Date().toISOString() };

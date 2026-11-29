@@ -368,7 +368,7 @@
       html += searchBox('rank-q', state.rankQ, '이름 검색으로 내 팀 찾기', true);
       if (!rows.length) html += `<div class="card" style="margin:0"><p class="empty">아직 입력된 ${EV[t].name} 점수가 없습니다.</p></div>`;
       else {
-        html += podiumList(rows.slice(0, 3), r => esc(r.regionName), r => r.memberNames.map(esc).join(' · '), r => r.total, r => `포인트 ${Ranking.pointsForRank(r.rank, pts) || '-'}`, isHit);
+        html += podiumList(rows.slice(0, 3), r => esc(r.regionName), r => r.memberNames.map(esc).join(' · '), r => r.total, r => `포인트 ${r.pts || '-'}`, isHit);
         html += restList(rows.slice(3), r => `${esc(r.regionName)} <span class="dim">· ${r.memberNames.map(esc).join(', ')}</span>`, r => r.total, isHit);
       }
       if (guests.length) html += `<div class="section-label">게스트 지역 (순위 집계 제외)</div>` + restList(guests.map(r => ({ ...r, rank: '-' })), r => `${esc(r.regionName)} <span class="dim">· ${r.memberNames.map(esc).join(', ')}</span>`, r => r.total, isHit);
@@ -773,7 +773,7 @@
     const rows = Ranking.playerRows(list, d.regions, s).sort((a, b) => num(a.lane, 999) - num(b.lane, 999) || num(a.pos, 99) - num(b.pos, 99) || a.name.localeCompare(b.name, 'ko'));
     const done = rows.filter(r => r.gamesPlayed === n).length;
     const mini = (title, list2, pts) => `<div class="card"><h2>실시간 집계 · ${title}</h2><div class="table-scroll"><table class="tbl"><thead><tr><th>순위</th><th class="left">이름</th><th class="left">지역</th><th>조</th><th>총점</th><th>포인트</th></tr></thead><tbody>
-      ${list2.slice(0, 5).map(r => `<tr class="rank-${r.rank}"><td>${medal(r.rank)}</td><td class="left"><b>${esc(r.name)}</b></td><td class="left">${esc(r.regionName)}</td><td>${esc(groupName(r.group))}</td><td class="strong">${r.score}</td><td>${Ranking.pointsForRank(r.rank, pts) || ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 점수가 없습니다.</td></tr>'}</tbody></table></div></div>`;
+      ${list2.slice(0, 5).map(r => `<tr class="rank-${r.rank}"><td>${medal(r.rank)}</td><td class="left"><b>${esc(r.name)}</b></td><td class="left">${esc(r.regionName)}</td><td>${esc(groupName(r.group))}</td><td class="strong">${r.score}</td><td>${r.pts || ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">아직 점수가 없습니다.</td></tr>'}</tbody></table></div></div>`;
     return `<div class="card"><h2><span class="row">${esc(groupName(gid))} 점수 입력 <span class="muted" style="color:var(--text-3);font-weight:500">완료 ${done}/${rows.length}명</span></span><span class="row"><select data-change="score-group" style="width:auto">${groupOptions(gid)}</select></span></h2>
       <p class="muted small mb">${s.scoresIncludeHandicap.individual ? '<span class="badge live">입력 점수 = 핸디 포함</span> 볼링장 출력값을 그대로 입력하세요. 총점 = 입력 합계 + 보너스·가감, 합계(총핀)는 핸디를 뺀 값입니다.' : '<span class="badge">입력 점수 = 총핀</span> 총점 = 합계 + 핸디×게임수 + 보너스·가감(총점 1회).'} 점수를 모두 입력한 뒤 <b>저장</b> 버튼을 누르세요.</p>
       <div class="table-scroll"><table class="tbl"><thead><tr><th>테이블</th><th class="left">이름</th><th class="left">지역</th><th>핸디/G</th><th>보너스·가감</th>${gameHeads(n)}<th>합계</th><th>총점</th></tr></thead><tbody>
@@ -797,10 +797,10 @@
         ${rows.map(r => `<tr data-row="${esc(r.teamId)}"><td>${r.lane || '-'}</td><td class="left">${esc(r.regionName)}</td><td class="left"><b>${esc(r.name)}</b></td><td>${r.handicap}</td>${r.games.map((g, i) => `<td><input type="number" min="0" max="300" inputmode="numeric" data-tscore="${esc(r.teamId)}" data-g="${i}" value="${g == null ? '' : g}"></td>`).join('')}<td class="c-scratch"><span>${r.scratch}</span></td><td class="c-total strong"><span>${r.total}</span></td></tr>`).join('') || `<tr><td colspan="${n + 6}" class="empty">팀이 없습니다. 배정 탭에서 팀을 만드세요.</td></tr>`}
         </tbody></table></div><div class="mt">${saveBar()}</div></div>` + renderScoreImport(event);
     }
-    html += `<p class="muted small mb">${s.status === 'final' ? '<span class="status-final">확정된 결과</span>': '실시간 집계'} · ${ev.name} ${n}게임 · 동점: 총핀 → 하이 → 로우${pts ? ` · 상위 ${pts.length}팀 지역 포인트 (${pts.join('/')})` : ''}</p>`;
+    html += `<p class="muted small mb">${s.status === 'final' ? '<span class="status-final">확정된 결과</span>': '실시간 집계'} · ${ev.name} ${n}게임 · 동점: 총핀 → 하이 → 로우${pts ? ` · 지역 포인트: 지역당 최상위 1팀, 상위 ${pts.length}개 지역 (${pts.join('/')})` : ''}</p>`;
     html += `<div class="card"><h2>${ev.name} 순위 <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#team-table" data-name="${ev.name}">CSV</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
       <div class="table-scroll"><table class="tbl" id="team-table"><thead><tr><th>순위</th><th class="left">지역</th><th class="left">팀 / 선수</th><th>테이블</th><th>핸디</th>${gameHeads(n)}<th>총핀</th><th>총점</th><th>포인트</th></tr></thead><tbody>
-      ${ranked.map(r => `<tr class="rank-${r.rank}"><td>${r.isGuest ? '<span class="badge guest-badge">게스트</span>' : medal(r.rank)}</td><td class="left">${esc(r.regionName)}</td><td class="left"><b>${esc(r.name)}</b><br><small class="muted">${r.memberNames.map(esc).join(', ')}</small></td><td>${r.lane || '-'}</td><td>${r.handicap}</td>${gamesOf(r, n)}<td>${r.scratch}</td><td class="strong">${r.total}</td><td class="pts">${Ranking.pointsForRank(r.rank, pts) || ''}</td></tr>`).join('') || `<tr><td colspan="${n + 9}" class="empty">등록된 팀이 없습니다.</td></tr>`}
+      ${ranked.map(r => `<tr class="rank-${r.rank}"><td>${r.isGuest ? '<span class="badge guest-badge">게스트</span>' : medal(r.rank)}</td><td class="left">${esc(r.regionName)}</td><td class="left"><b>${esc(r.name)}</b><br><small class="muted">${r.memberNames.map(esc).join(', ')}</small></td><td>${r.lane || '-'}</td><td>${r.handicap}</td>${gamesOf(r, n)}<td>${r.scratch}</td><td class="strong">${r.total}</td><td class="pts">${r.pts || ''}</td></tr>`).join('') || `<tr><td colspan="${n + 9}" class="empty">등록된 팀이 없습니다.</td></tr>`}
       </tbody></table></div></div>`;
     return html;
   }
