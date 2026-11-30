@@ -98,10 +98,34 @@
   }
   function download(filename, text, type) {
     const blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   function csv(rows) { return '﻿' + rows.map(r => r.map(v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\n'); }
+  /** 결과 카드(또는 정산표)를 PNG 이미지로 저장. 표가 가로로 길어도 전체가 들어가도록 복제본을 넓게 펼쳐서 캡처한다 */
+  async function captureImage(sel, name) {
+    const src = $(sel); if (!src) return toast('저장할 내용이 없습니다.', true);
+    if (typeof html2canvas !== 'function') return toast('이미지 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.', true);
+    const target = src.closest('.card, .statement') || src;
+    const table = target.querySelector('table');
+    const width = Math.max(target.clientWidth, (table ? table.scrollWidth : 0) + 48, 480);
+    const clone = target.cloneNode(true);
+    clone.querySelectorAll('.no-print, .h-actions, button, input, select, details').forEach(e => e.remove());
+    clone.querySelectorAll('.table-scroll').forEach(e => { e.style.overflow = 'visible'; e.style.maxHeight = 'none'; });
+    clone.style.margin = '0'; clone.style.maxWidth = 'none'; clone.style.width = '100%';
+    const cap = document.createElement('p'); cap.style.cssText = 'margin:10px 0 0;text-align:right;font-size:12px;color:#777;';
+    cap.textContent = `${S().name || '전국대회'} · ${new Date().toLocaleString('ko-KR')}`; clone.appendChild(cap);
+    const wrap = document.createElement('div');
+    wrap.style.cssText = `position:absolute;left:-100000px;top:0;width:${width}px;padding:16px;background:#fff;box-sizing:content-box;`;
+    wrap.appendChild(clone); document.body.appendChild(wrap);
+    toast('이미지 생성 중…');
+    try {
+      const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
+      const a = document.createElement('a'); a.download = `${name}.png`; a.href = canvas.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+      toast('이미지를 저장했습니다.');
+    } catch (e) { toast('이미지 생성 실패: ' + e.message, true); }
+    finally { wrap.remove(); }
+  }
   function tableCsv(sel, name) { const t = $(sel); if (!t) return; download(name + '.csv', csv([...t.querySelectorAll('tr')].map(tr => [...tr.children].filter(td => !td.querySelector('input,select,button')).map(td => td.textContent.trim()))), 'text/csv;charset=utf-8'); }
 
   // ===== 초기화 / 권한 =====
@@ -759,7 +783,7 @@
     const isGender = state.indSub === 'M' || state.indSub === 'F';
     const gPts = state.indSub === 'F' ? s.points.individualF : s.points.individualM;
     html += `<p class="muted small mb">${s.status === 'final' ? '<span class="status-final">확정된 결과</span>': '실시간 집계'} · 순위 기준: ${s.basis === 'scratch' ? '총핀' : '핸디 포함 총점'}${s.scoresIncludeHandicap.individual ? ' · 입력 점수에 핸디 포함(게임 점수는 출력값, 총핀는 핸디 제외)' : ''} · 동점: 총핀 → 편차(하이−로우) 적은 순 → 연장자${isGender ? ` · 지역 포인트: 지역당 최상위 1명, 상위 ${gPts.length}개 지역 (${gPts.join('/')})` : ''}</p>`;
-    html += `<div class="card"><h2>개인전 ${esc(label)} <span class="muted small">${rows.length}명</span> <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#ind-table" data-name="개인전${esc(label)}">CSV</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
+    html += `<div class="card"><h2>개인전 ${esc(label)} <span class="muted small">${rows.length}명</span> <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#ind-table" data-name="개인전${esc(label)}">CSV</button><button class="btn btn-xs btn-outline" data-action="img" data-sel="#ind-table" data-name="개인전${esc(label)}">이미지</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
       <div class="table-scroll"><table class="tbl" id="ind-table"><thead><tr><th>순위</th><th class="left">이름</th><th class="left">지역</th><th>조</th><th>핸디/G</th>${gameHeads(n)}<th>총핀</th><th>보너스·가감</th><th>총점</th><th>하이/로우</th><th>편차</th>${isGender ? '<th>포인트</th>': ''}</tr></thead><tbody>
       ${rows.map(r => `<tr class="rank-${r.rank}"><td>${medal(r.rank)}</td><td class="left"><b>${esc(r.name)}</b>${r.isRep ? ' <span class="badge rep-badge">대표</span>': ''}${!isGender && r.gender === 'F' ? ' <span class="badge gender-F">여</span>': ''}</td><td class="left">${esc(r.regionName)}</td><td>${esc(groupName(r.group))}</td><td>${r.handicap}</td>${gamesOf(r, n)}<td>${r.scratch}</td><td>${r.onceTotal ? (r.onceTotal > 0 ? '+' : '') + r.onceTotal : '-'}</td><td class="strong">${r.total}</td><td>${r.gamesPlayed ? `${r.high}/${r.low}` : '-'}</td><td>${r.gamesPlayed ? r.spread : '-'}</td>${isGender ? `<td class="pts">${r.pts || ''}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${n + 12}" class="empty">데이터 없음</td></tr>`}
       </tbody></table></div></div>`;
@@ -798,7 +822,7 @@
         </tbody></table></div><div class="mt">${saveBar()}</div></div>` + renderScoreImport(event);
     }
     html += `<p class="muted small mb">${s.status === 'final' ? '<span class="status-final">확정된 결과</span>': '실시간 집계'} · ${ev.name} ${n}게임 · 동점: 총핀 → 하이 → 로우${pts ? ` · 지역 포인트: 지역당 최상위 1팀, 상위 ${pts.length}개 지역 (${pts.join('/')})` : ''}</p>`;
-    html += `<div class="card"><h2>${ev.name} 순위 <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#team-table" data-name="${ev.name}">CSV</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
+    html += `<div class="card"><h2>${ev.name} 순위 <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#team-table" data-name="${ev.name}">CSV</button><button class="btn btn-xs btn-outline" data-action="img" data-sel="#team-table" data-name="${ev.name}">이미지</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
       <div class="table-scroll"><table class="tbl" id="team-table"><thead><tr><th>순위</th><th class="left">지역</th><th class="left">팀 / 선수</th><th>테이블</th><th>핸디</th>${gameHeads(n)}<th>총핀</th><th>총점</th><th>포인트</th></tr></thead><tbody>
       ${ranked.map(r => `<tr class="rank-${r.rank}"><td>${r.isGuest ? '<span class="badge guest-badge">게스트</span>' : medal(r.rank)}</td><td class="left">${esc(r.regionName)}</td><td class="left"><b>${esc(r.name)}</b><br><small class="muted">${r.memberNames.map(esc).join(', ')}</small></td><td>${r.lane || '-'}</td><td>${r.handicap}</td>${gamesOf(r, n)}<td>${r.scratch}</td><td class="strong">${r.total}</td><td class="pts">${r.pts || ''}</td></tr>`).join('') || `<tr><td colspan="${n + 9}" class="empty">등록된 팀이 없습니다.</td></tr>`}
       </tbody></table></div></div>`;
@@ -883,7 +907,7 @@
         <p class="muted small mt">확정하면 순위와 포인트가 스냅샷으로 저장되어 이후 입력이 바뀌어도 결과가 유지됩니다.</p></div>`;
     }
     html += `<p class="muted small mb">${s.status === 'final' ? '<span class="status-final">확정된 결과</span>': '실시간 집계'} · 배점: 개인전 남자 ${s.points.individualM.join('/')} · 여자 ${s.points.individualF.join('/')} · 3인조 ${s.points.reps.join('/')} · 스카치 ${s.points.scotch.join('/')} · 베이커 ${s.points.baker.join('/')}</p>`;
-    html += `<div class="card"><h2>지역 종합 순위 <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#stand-table" data-name="지역종합">CSV</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
+    html += `<div class="card"><h2>지역 종합 순위 <span class="h-actions no-print"><button class="btn btn-xs btn-outline" data-action="csv" data-sel="#stand-table" data-name="지역종합">CSV</button><button class="btn btn-xs btn-outline" data-action="img" data-sel="#stand-table" data-name="지역종합">이미지</button><button class="btn btn-xs btn-outline" data-action="print">인쇄</button></span></h2>
       ${podium(res.standings.slice(0, 3), r => r.regionName, r => r.total + '점')}
       <div class="table-scroll"><table class="tbl" id="stand-table"><thead><tr><th>순위</th><th class="left">지역</th><th>개인 남</th><th>개인 여</th><th>대표</th><th>스카치</th><th>베이커</th>${s.countTeam5 ? '<th>5인조</th>': ''}<th>합계</th></tr></thead><tbody>
       ${res.standings.map(r => `<tr class="rank-${r.rank}" data-action="toggle-region" data-id="${esc(r.regionId)}" style="cursor:pointer"><td>${medal(r.rank)}</td><td class="left"><b>${esc(r.regionName)}</b> ${state.openRegion === r.regionId ? '▾' : '▸'}</td><td>${r.male}</td><td>${r.female}</td><td>${r.reps}</td><td>${r.scotch}</td><td>${r.baker}</td><td class="pts">${r.total}</td></tr>${state.openRegion === r.regionId ? `<tr><td colspan="8" class="left detail-list">${r.details.length ? r.details.map(x => `${esc(x.event)} ${x.rank}위 ${esc(x.who)}${x.ptsRank && x.ptsRank !== x.rank ? ` (지역 기준 ${x.ptsRank}위)` : ''} → <b>${x.pts}</b>점`).join('<br>') : '획득 포인트 없음'}</td></tr>` : ''}`).join('') || '<tr><td colspan="9" class="empty">지역이 없습니다.</td></tr>'}
@@ -994,6 +1018,8 @@
       case 'team-sub': if (!(await guardDirty())) return; state.teamSub[state.tab] = el.dataset.sub; return render();
       case 'toggle-region': state.openRegion = state.openRegion === id ? '' : id; return render();
       case 'csv': return tableCsv(el.dataset.sel, el.dataset.name);
+      case 'img': return captureImage(el.dataset.sel, el.dataset.name);
+      case 'xlsx-stmt': { if (!state.finance) await loadFinance(); const x = Finance.statementSheet(state); XlsxWrite.download(x.filename, [x.sheet]); return toast('엑셀 파일을 저장했습니다.'); }
       case 'print': return window.print();
       case 'print-lanes': return printLaneSheets();
       case 'copy-url': { const u = 'https://naverbowlfesta.netlify.app/'; try { await navigator.clipboard.writeText(u); toast('주소를 복사했습니다.'); } catch (e) { prompt('주소를 복사하세요', u); } return; }

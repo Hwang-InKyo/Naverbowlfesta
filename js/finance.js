@@ -239,7 +239,7 @@ const Finance = (() => {
     const fin = state.finance; const st = statement(state); const s = state.data.settings || {};
     const title = `${esc(s.name || '전국대회')} 정산표`;
     const tr = cells => `<tr>${cells.map(c => `<td class="${c[1] || ''}">${c[0]}</td>`).join('')}</tr>`;
-    return `<div class="card no-print" style="margin-bottom:12px"><div class="row between"><p class="muted small" style="margin:0">참가비·게임비는 등록된 명단과 항목·단가로 자동 계산됩니다. 찬조·상품비는 "항목 · 단가" 탭에서 입력하세요. 챔프전·사이드(내기) 참가비와 상금은 정산서에 넣지 않고 사이드바의 "챔프전·사이드" 탭에서 따로 관리합니다.</p><div class="row"><button class="btn btn-small btn-outline" data-action="csv" data-sel="#stmt-income" data-name="정산_수입">수입 CSV</button><button class="btn btn-small btn-outline" data-action="csv" data-sel="#stmt-expense" data-name="정산_지출">지출 CSV</button><button class="btn btn-small btn-primary" data-action="print">인쇄</button></div></div></div>
+    return `<div class="card no-print" style="margin-bottom:12px"><div class="row between"><p class="muted small" style="margin:0">참가비·게임비는 등록된 명단과 항목·단가로 자동 계산됩니다. 찬조·상품비는 "항목 · 단가" 탭에서 입력하세요. 챔프전·사이드(내기) 참가비와 상금은 정산서에 넣지 않고 사이드바의 "챔프전·사이드" 탭에서 따로 관리합니다.</p><div class="row"><button class="btn btn-small btn-outline" data-action="csv" data-sel="#stmt-income" data-name="정산_수입">수입 CSV</button><button class="btn btn-small btn-outline" data-action="csv" data-sel="#stmt-expense" data-name="정산_지출">지출 CSV</button><button class="btn btn-small btn-outline" data-action="xlsx-stmt">엑셀 다운로드</button><button class="btn btn-small btn-outline" data-action="img" data-sel=".statement" data-name="정산서">이미지 저장</button><button class="btn btn-small btn-primary" data-action="print">인쇄</button></div></div></div>
     <div class="statement">
       <h1>${title}</h1>
       <table class="stmt" id="stmt-income"><thead><tr><th colspan="5" class="sec income">수 입 내 역</th></tr><tr><th>구분</th><th>항목</th><th>인원/수량</th><th>단가</th><th>합계</th></tr></thead><tbody>
@@ -261,6 +261,43 @@ const Finance = (() => {
       <table class="stmt final"><thead><tr><th colspan="5" class="sec total">최 종 요 약</th></tr><tr><th>참가비용</th><th>현금찬조</th><th>게임비</th><th>상품비</th><th>최종 잔액</th></tr></thead>
         <tbody><tr><td class="num">${won(st.feeTotal)}</td><td class="num">${won(st.cashTotal)}</td><td class="num red">${won(st.gameTotal)}</td><td class="num red">${won(st.expTotal)}</td><td class="num ${st.balance >= 0 ? 'bal' : 'neg'}">${won(st.balance)}</td></tr></tbody></table>
     </div>`;
+  }
+
+  /** 정산서 엑셀 시트 (XlsxWrite 형식). 화면 정산표와 같은 구성·색상 */
+  function statementSheet(state) {
+    const fin = state.finance; const st = statement(state); const s = state.data.settings || {};
+    const name = s.name || '전국대회';
+    const rows = []; const heights = {};
+    const sec = (label, style) => rows.push([{ v: label, s: style, span: 5 }]);
+    const th = cells => rows.push(cells.map(c => Array.isArray(c) ? { v: c[0], s: 'th', span: c[1] } : { v: c, s: 'th' }));
+    const sub = (label, amount) => rows.push([{ v: label, s: 'sub', span: 4 }, { v: amount, s: 'subNum' }]);
+    rows.push([{ v: `${name} 정산표`, s: 'title', span: 5 }]); heights[0] = 30;
+    rows.push([{ v: `작성 ${new Date().toLocaleString('ko-KR')}`, s: 'note', span: 5 }]);
+    sec('수 입 내 역', 'secIncome');
+    th(['구분', '항목', '인원/수량', '단가', '합계']);
+    st.income.forEach(i => rows.push([{ v: i.cat, s: 'text' }, { v: i.label, s: 'left' }, { v: i.qty, s: 'numBlue' }, { v: i.unit, s: 'numBlue' }, { v: i.amount, s: 'num' }]));
+    sub('참가비용 소계', st.feeTotal);
+    sec('개인 현금찬조', 'secIncome'); th([['이름', 2], ['찬조 금액', 3]]);
+    if (fin.cashDonations.length) fin.cashDonations.forEach(x => rows.push([{ v: x.name, s: 'text', span: 2 }, { v: num(x.amount), s: 'numBlue', span: 3 }]));
+    else rows.push([{ v: '없음', s: 'text', span: 5 }]);
+    sub('찬조금 합계', st.cashTotal);
+    sec('행운상 물품 찬조', 'secIncome'); th([['이름', 2], ['찬조 물품', 3]]);
+    if (fin.goodsDonations.length) fin.goodsDonations.forEach(x => rows.push([{ v: x.name, s: 'text', span: 2 }, { v: x.item, s: 'textBlue', span: 3 }]));
+    else rows.push([{ v: '없음', s: 'text', span: 5 }]);
+    rows.push([]);
+    sec('지 출 내 역', 'secExpense');
+    sec(`게임비 (게임당 ${won(fin.fees.gameFee)}원)`, 'secSub');
+    th(['구분', '인원(팀)수', '게임수', '단가', '합계']);
+    st.gameLines.forEach(g => rows.push([{ v: g.label, s: 'text' }, { v: g.qty, s: 'numBlue' }, { v: g.games, s: 'numBlue' }, { v: g.unit, s: 'numBlue' }, { v: g.amount, s: 'num' }]));
+    sub('게임비 소계', st.gameTotal);
+    sec('상품비 · 물품', 'secSub'); th(['항목', ['내용', 3], '합계']);
+    if (fin.expenses.length) fin.expenses.forEach(x => rows.push([{ v: x.category, s: 'text' }, { v: x.label, s: 'left', span: 3 }, { v: num(x.amount), s: 'num' }]));
+    else rows.push([{ v: '없음', s: 'text', span: 5 }]);
+    sub('소계', st.expTotal);
+    rows.push([]);
+    sec('최 종 요 약', 'secTotal'); th(['참가비용', '현금찬조', '게임비', '상품비', '최종 잔액']);
+    rows.push([{ v: st.feeTotal, s: 'num' }, { v: st.cashTotal, s: 'num' }, { v: st.gameTotal, s: 'numRed' }, { v: st.expTotal, s: 'numRed' }, { v: st.balance, s: st.balance >= 0 ? 'bal' : 'neg' }]);
+    return { filename: `정산서_${name}.xlsx`, sheet: { name: '정산서', cols: [14, 30, 13, 14, 16], heights, rows } };
   }
 
   function renderItems(state) {
@@ -338,6 +375,6 @@ const Finance = (() => {
     return false;
   }
 
-  return { render, renderPoolsTab, onAbsentChange, stats, expectedFor, statement, champRanking, sideGame, sideSummary, assignPrizes, checkSignupFees, uploadFeeHtml, onPaymentChange, onFeesSubmit, onPoolsSubmit, onLineSubmit, onAction, FEE_LABELS };
+  return { render, renderPoolsTab, onAbsentChange, stats, expectedFor, statement, statementSheet, champRanking, sideGame, sideSummary, assignPrizes, checkSignupFees, uploadFeeHtml, onPaymentChange, onFeesSubmit, onPoolsSubmit, onLineSubmit, onAction, FEE_LABELS };
 })();
 if (typeof module === 'object' && module.exports) module.exports = Finance;
